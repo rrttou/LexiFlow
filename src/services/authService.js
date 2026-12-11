@@ -1,7 +1,8 @@
 import { supabase } from './supabase'
 
 /**
- * Register a new user and optionally create their profiles row.
+ * Register a new user. The profiles row is created automatically by the
+ * on_auth_user_created trigger using the display_name metadata value.
  * @param {{ displayName: string, email: string, password: string }} params
  */
 export async function signUpWithEmail({ displayName, email, password }) {
@@ -11,16 +12,6 @@ export async function signUpWithEmail({ displayName, email, password }) {
     options: { data: { display_name: displayName } },
   })
   if (error) throw error
-
-  // TODO: create profiles row once the table exists
-  // const { error: profileError } = await supabase.from('profiles').insert({
-  //   id: data.user.id,
-  //   display_name: displayName,
-  //   email,
-  //   created_at: new Date().toISOString(),
-  // })
-  // if (profileError) throw profileError
-
   return data
 }
 

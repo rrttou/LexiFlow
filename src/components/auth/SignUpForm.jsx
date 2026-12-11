@@ -1,58 +1,90 @@
 import { useState } from 'react'
-import InputField from '../ui/InputField'
-import Spinner from '../ui/Spinner'
+import { Input, PasswordInput } from '../ui/Input'
+import { Button } from '../ui/Button'
+import { signUpWithEmail } from '../../services/authService'
 
-function validate({ displayName, email, password, confirmPassword }) {
-  const errors = {}
-  if (!displayName.trim()) errors.displayName = 'Name is required'
-  if (!email.trim()) errors.email = 'Email is required'
-  else if (!/\S+@\S+\.\S+/.test(email)) errors.email = 'Enter a valid email'
-  if (!password) errors.password = 'Password is required'
-  else if (password.length < 8) errors.password = 'At least 8 characters'
-  if (!confirmPassword) errors.confirmPassword = 'Please confirm your password'
-  else if (password !== confirmPassword) errors.confirmPassword = 'Passwords do not match'
-  return errors
+const INITIAL = { displayName: '', email: '', password: '', confirmPassword: '' }
+
+function validate(vals) {
+  const errs = {}
+  if (!vals.displayName.trim()) {
+    errs.displayName = 'Display name is required'
+  } else if (vals.displayName.trim().length < 2) {
+    errs.displayName = 'Must be at least 2 characters'
+  }
+  if (!vals.email.trim()) {
+    errs.email = 'Email is required'
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vals.email)) {
+    errs.email = 'Enter a valid email address'
+  }
+  if (!vals.password) {
+    errs.password = 'Password is required'
+  } else if (vals.password.length < 8) {
+    errs.password = 'Password must be at least 8 characters'
+  }
+  if (!vals.confirmPassword) {
+    errs.confirmPassword = 'Please confirm your password'
+  } else if (vals.password !== vals.confirmPassword) {
+    errs.confirmPassword = 'Passwords do not match'
+  }
+  return errs
 }
 
-export default function SignUpForm({ onSignUp }) {
-  const [fields, setFields] = useState({ displayName: '', email: '', password: '', confirmPassword: '' })
+export function SignUpForm() {
+  const [values, setValues] = useState(INITIAL)
   const [errors, setErrors] = useState({})
+  const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [serverError, setServerError] = useState('')
   const [success, setSuccess] = useState(false)
 
-  const set = (key) => (e) => setFields((f) => ({ ...f, [key]: e.target.value }))
+  function handleChange(e) {
+    const next = { ...values, [e.target.name]: e.target.value }
+    setValues(next)
+    if (submitted) setErrors(validate(next))
+  }
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    setServerError('')
-    const validationErrors = validate(fields)
-    if (Object.keys(validationErrors).length > 0) {
-      setErrors(validationErrors)
-      return
+  function handleBlur(e) {
+    if (!submitted) {
+      const fieldErrs = validate(values)
+      setErrors((prev) => ({
+        ...prev,
+        [e.target.name]: fieldErrs[e.target.name],
+      }))
     }
-    setErrors({})
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+    setSubmitted(true)
+    const errs = validate(values)
+    setErrors(errs)
+    if (Object.keys(errs).length > 0) return
+
     setLoading(true)
-    const { error } = await onSignUp({
-      email: fields.email,
-      password: fields.password,
-      displayName: fields.displayName,
-    })
-    setLoading(false)
-    if (error) {
-      setServerError(error.message)
-    } else {
+    setServerError('')
+    try {
+      await signUpWithEmail({
+        displayName: values.displayName.trim(),
+        email: values.email,
+        password: values.password,
+      })
       setSuccess(true)
+    } catch (err) {
+      setServerError(err.message)
+    } finally {
+      setLoading(false)
     }
   }
 
   if (success) {
     return (
-      <div className="text-center py-8 animate-slide-up">
-        <div className="text-5xl mb-4">✉️</div>
-        <h3 className="text-xl font-semibold text-slate-800 mb-2">Check your inbox</h3>
-        <p className="text-slate-500 text-sm leading-relaxed">
-          We sent a confirmation link to <span className="font-medium text-slate-700">{fields.email}</span>.
+      <div className="text-center py-6 animate-fade-in">
+        <div className="text-4xl mb-3" aria-hidden="true">✉️</div>
+        <p className="font-semibold text-slate-800">Check your inbox</p>
+        <p className="text-sm text-slate-500 mt-2 leading-relaxed">
+          We sent a confirmation link to{' '}
+          <span className="font-medium text-slate-700">{values.email}</span>.
           <br />Open it to activate your account.
         </p>
       </div>
@@ -60,57 +92,76 @@ export default function SignUpForm({ onSignUp }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 animate-slide-up">
-      <InputField
-        label="Display name"
-        id="displayName"
-        type="text"
-        placeholder="Alex"
-        value={fields.displayName}
-        onChange={set('displayName')}
-        error={errors.displayName}
-        autoComplete="name"
-      />
-      <InputField
-        label="Email"
-        id="email-signup"
-        type="email"
-        placeholder="you@example.com"
-        value={fields.email}
-        onChange={set('email')}
-        error={errors.email}
-        autoComplete="email"
-      />
-      <InputField
-        label="Password"
-        id="password-signup"
-        type="password"
-        placeholder="Min. 8 characters"
-        value={fields.password}
-        onChange={set('password')}
-        error={errors.password}
-        autoComplete="new-password"
-      />
-      <InputField
-        label="Confirm password"
-        id="confirmPassword"
-        type="password"
-        placeholder="Repeat your password"
-        value={fields.confirmPassword}
-        onChange={set('confirmPassword')}
-        error={errors.confirmPassword}
-        autoComplete="new-password"
-      />
-
+    <form
+      onSubmit={handleSubmit}
+      noValidate
+      aria-label="Sign up"
+      className="flex flex-col gap-4"
+    >
       {serverError && (
-        <p className="text-sm text-red-500 bg-red-50 border border-red-100 rounded-lg px-4 py-3 animate-fade-in">
+        <div role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3 animate-fade-in">
           {serverError}
-        </p>
+        </div>
       )}
 
-      <button type="submit" disabled={loading} className="btn-primary mt-1 flex items-center justify-center gap-2">
-        {loading ? <><Spinner /> Creating account…</> : 'Create account'}
-      </button>
+      <Input
+        label="Display name"
+        id="signup-name"
+        name="displayName"
+        type="text"
+        autoComplete="name"
+        placeholder="Alex"
+        required
+        value={values.displayName}
+        error={errors.displayName}
+        onChange={handleChange}
+        onBlur={handleBlur}
+      />
+
+      <Input
+        label="Email"
+        id="signup-email"
+        name="email"
+        type="email"
+        autoComplete="email"
+        placeholder="you@example.com"
+        required
+        value={values.email}
+        error={errors.email}
+        onChange={handleChange}
+        onBlur={handleBlur}
+      />
+
+      <PasswordInput
+        label="Password"
+        id="signup-password"
+        name="password"
+        autoComplete="new-password"
+        placeholder="Min. 8 characters"
+        required
+        hint="At least 8 characters"
+        value={values.password}
+        error={errors.password}
+        onChange={handleChange}
+        onBlur={handleBlur}
+      />
+
+      <PasswordInput
+        label="Confirm password"
+        id="signup-confirm"
+        name="confirmPassword"
+        autoComplete="new-password"
+        placeholder="Repeat your password"
+        required
+        value={values.confirmPassword}
+        error={errors.confirmPassword}
+        onChange={handleChange}
+        onBlur={handleBlur}
+      />
+
+      <Button type="submit" loading={loading} className="mt-1">
+        Create Account
+      </Button>
     </form>
   )
 }
